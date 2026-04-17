@@ -1,0 +1,79 @@
+version: '3.8'
+
+services:
+  mongodb:
+    image: mongo:latest
+    container_name: forensics-mongodb
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb_data:/data/db
+    networks:
+      - forensics-network
+
+  redis:
+    image: redis:alpine
+    container_name: forensics-redis
+    ports:
+      - "6379:6379"
+    networks:
+      - forensics-network
+
+  ai-service:
+    build: ./ai-service
+    container_name: forensics-ai
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./ai-service:/app
+    environment:
+      - PYTHONUNBUFFERED=1
+    networks:
+      - forensics-network
+    command: uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+
+  backend:
+    build: ./backend-node
+    container_name: forensics-backend
+    ports:
+      - "5000:5000"
+    depends_on:
+      - mongodb
+      - redis
+      - ai-service
+    environment:
+      - MONGODB_URI=mongodb://mongodb:27017/forensics
+      - REDIS_URL=redis://redis:6379
+      - AI_SERVICE_URL=http://ai-service:8000
+      - JWT_SECRET=forensify_ai_super_secret_key_2026_hackathon
+      - PORT=5000
+      - NODE_ENV=development
+    volumes:
+      - ./backend-node:/app
+      - /app/node_modules
+    networks:
+      - forensics-network
+    command: npm run dev
+
+  frontend:
+    build: ./frontend
+    container_name: forensics-frontend
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+    environment:
+      - REACT_APP_API_URL=http://localhost:5000/api
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    networks:
+      - forensics-network
+    command: npm start
+
+networks:
+  forensics-network:
+    driver: bridge
+
+volumes:
+  mongodb_data:
